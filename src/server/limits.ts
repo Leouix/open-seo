@@ -3,12 +3,20 @@ import { processWide } from './process-wide'
 const HOUR = 60 * 60 * 1000
 
 const hits = processWide('rate-limits', () => new Map<string, number[]>())
+const pdfHits = processWide('pdf-rate-limits', () => new Map<string, number[]>())
 
 /** Audits allowed per visitor per hour on public endpoints. 0 turns the limit off. */
 function perHour(): number {
 	const value = Number(process.env.OPENSEO_RATE_LIMIT ?? 60)
 
 	return Number.isFinite(value) && value >= 0 ? value : 60
+}
+
+/** PDF downloads allowed per visitor per hour. 0 turns the limit off. */
+function pdfPerHour(): number {
+	const value = Number(process.env.OPENSEO_PDF_RATE_LIMIT ?? 10)
+
+	return Number.isFinite(value) && value >= 0 ? value : 10
 }
 
 /** The visitor's IP as reported by the proxy in front of OpenSEO, or "local". */
@@ -22,9 +30,7 @@ export function clientIp(request: Request): string {
 	return ipFromHeaders(request.headers)
 }
 
-/** Counts a request against the visitor's hourly allowance. Returns false once it's used up. */
-export function takeRateLimit(key: string): boolean {
-	const limit = perHour()
+function take(hits: Map<string, number[]>, limit: number, key: string): boolean {
 	if (!limit) return true
 	const now = Date.now()
 	const recent = (hits.get(key) ?? []).filter((t) => now - t < HOUR)
@@ -37,6 +43,16 @@ export function takeRateLimit(key: string): boolean {
 	hits.set(key, recent)
 
 	return true
+}
+
+/** Counts a request against the visitor's hourly allowance. Returns false once it's used up. */
+export function takeRateLimit(key: string): boolean {
+	return take(hits, perHour(), key)
+}
+
+/** Same for PDF downloads: their own allowance (`OPENSEO_PDF_RATE_LIMIT`, 10/hour by default). */
+export function takePdfRateLimit(key: string): boolean {
+	return take(pdfHits, pdfPerHour(), key)
 }
 
 /** Heavy work running now, and the work waiting for a turn. */

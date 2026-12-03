@@ -75,7 +75,9 @@ describe('the share bridge', () => {
 			context('share-id-2')
 		)
 
-		expect(await response.text()).toContain('https://proleadly.com/ru/seo/audit?report=share-id-2')
+		expect(await response.text()).toContain(
+			'https://proleadly.com/ru/seo/audit?report=share-id-2'
+		)
 	})
 
 	it('redirects behind a proxy using forwarded headers', async () => {
@@ -90,6 +92,68 @@ describe('the share bridge', () => {
 		)
 
 		expect(await response.text()).toContain('https://proleadly.com/seo/audit?report=share-id-3')
+	})
+
+	it('takes the locale from ?locale= before Accept-Language', async () => {
+		await writeReport(report('share-locale-1'))
+
+		const response = await GET(
+			request('share-locale-1?locale=ru', { 'accept-language': 'en-US,en;q=0.9' }),
+			context('share-locale-1')
+		)
+		const html = await response.text()
+
+		expect(html).toContain('https://proleadly.com/ru/seo/audit?report=share-locale-1')
+		expect(html).toContain('SEO-отчёт: fernhill.coffee — оценка B (82/100)')
+		expect(html).toContain('Проверка 20.11.2026. Проблем к исправлению: 2.')
+		expect(html).toContain(
+			'property="og:url" content="https://proleadly.com/ru/seo/audit/r/share-locale-1"'
+		)
+		expect(html).toContain('<html lang="ru">')
+	})
+
+	it('writes Armenian OG texts for ?locale=hy', async () => {
+		await writeReport(report('share-locale-2'))
+
+		const html = await (
+			await GET(request('share-locale-2?locale=hy'), context('share-locale-2'))
+		).text()
+
+		expect(html).toContain('https://proleadly.com/hy/seo/audit?report=share-locale-2')
+		expect(html).toContain('SEO հաշվետվություն՝ fernhill.coffee — գնահատական B (82/100)')
+		expect(html).toContain(
+			'property="og:url" content="https://proleadly.com/hy/seo/audit/r/share-locale-2"'
+		)
+	})
+
+	it('lets ?locale=en override a Russian Accept-Language', async () => {
+		await writeReport(report('share-locale-3'))
+
+		const html = await (
+			await GET(
+				request('share-locale-3?locale=en', { 'accept-language': 'ru-RU,ru;q=0.9' }),
+				context('share-locale-3')
+			)
+		).text()
+
+		expect(html).toContain('https://proleadly.com/seo/audit?report=share-locale-3')
+		expect(html).toContain('SEO report: fernhill.coffee — grade B (82/100)')
+		expect(html).toContain(
+			'property="og:url" content="https://proleadly.com/seo/audit/r/share-locale-3"'
+		)
+	})
+
+	it('ignores an unknown ?locale= and falls back to Accept-Language', async () => {
+		await writeReport(report('share-locale-4'))
+
+		const html = await (
+			await GET(
+				request('share-locale-4?locale=de', { 'accept-language': 'hy-AM,hy;q=0.9' }),
+				context('share-locale-4')
+			)
+		).text()
+
+		expect(html).toContain('https://proleadly.com/hy/seo/audit?report=share-locale-4')
 	})
 
 	it('escapes report fields into the HTML', async () => {

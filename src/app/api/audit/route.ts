@@ -1,4 +1,5 @@
 import { isAdminRequest } from '@server/admin'
+import { hasApiToken } from '@server/api-tokens'
 import { AuditError, runAudit } from '@server/audit'
 import { clientIp, takeRateLimit, withSlot } from '@server/limits'
 import { hashRequester } from '@server/requester'
@@ -29,9 +30,11 @@ export async function POST(request: Request): Promise<Response> {
 
 	if (!url.trim()) return jsonError('Enter a website address to audit.', 400)
 	const ip = clientIp(request)
-	// The site owner, signed in as an admin, audits as often as they need: no hourly limit.
-	const admin = await isAdminRequest(request)
-	if (!admin && !takeRateLimit(ip)) {
+	// A trusted service (the ProLeadly bot) sends one of OPENSEO_API_TOKENS: no hourly limit.
+	const trusted = hasApiToken(request)
+	// The site owner, signed in as an admin, also audits as often as they need: no hourly limit.
+	const admin = trusted ? false : await isAdminRequest(request)
+	if (!trusted && !admin && !takeRateLimit(ip)) {
 		return jsonError("You've run a lot of audits. Try again in an hour.", 429)
 	}
 
